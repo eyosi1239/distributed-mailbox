@@ -15,10 +15,12 @@ Documentation
 
 ### Running the front end
 
-On your node-1, run `python3.13 src/frontend.py --site eyosias`, substituting your
-site identifier (`leilt`, `eyosias`, `anane`, or `robel`). In another
-terminal run `curl http://localhost:8000/status`. The storage booleans report
-whether each local node accepts TCP connections on port 8001.
+On your node-2 and node-3, from the repository root, run
+`python3.13 storage.py --local-home anane --data-dir data`, substituting your
+site identifier (`leilt`, `eyosias`, `anane`, or `robel`). On node-1, run
+`python3.13 src/frontend.py --site anane`, using the same site identifier.
+In another terminal on node-1, run `curl http://localhost:8000/status`. The
+front end uses `node-2:8001` and `node-3:8001` for local storage.
 
 Live home operations require the coordinator functions in
 `src/local_replication.py` described in [contract.md](docs/contract.md). The snapshot

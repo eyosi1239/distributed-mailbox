@@ -28,6 +28,8 @@ Eyosias routes the request to the home front end. For new mail, that front end g
 
 Each function returns `(status_code, response_dict)` in the public API format. An empty mailbox returns `200` with an empty messages list. A missing message returns `404`. If storage is unavailable, return `503` with JSON naming the unreachable nodes.
 
+The front end configures the module once with `configure("anane", ["http://node-2:8001", "http://node-3:8001"])`, substituting its own site identifier. It starts `start_repair_worker()` before serving requests and stops the worker during orderly shutdown. Storage PUTs retry one time with the exact same snapshot and version after a transport or transient server failure. A mailbox change succeeds when at least one node acknowledges it; it returns `503` if neither does. Replaying a create with the same message ID and contents is idempotent and re-sends the current snapshot to repair a lagging copy. `export_home_snapshot()` and `install_replica_snapshot(snapshot)` use the same `(status_code, response_dict)` convention.
+
 ## 3. Cross-site replicas — Robel, Anane and Eyosias
 
 Robel's worker pulls `GET /internal/home-snapshot` from the home front end. That handler calls Anane's `export_home_snapshot()` and returns the home snapshot. On the replica site, Robel calls Anane's `install_replica_snapshot(snapshot)` to save it under its original home name.

@@ -201,8 +201,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", required=True, choices=SITE_ORDER)
     args = parser.parse_args()
-    mailbox = Mailbox(args.site, optional_module("local_replication"),
-                      optional_module("site_replication"))
-    with ThreadingHTTPServer(("", 8000), Handler) as server:
-        server.mailbox = mailbox
-        server.serve_forever()
+    coordinator = optional_module("local_replication")
+    if coordinator is not None:
+        coordinator.configure(
+            args.site,
+            ["http://" + address for address in STORAGE.values()],
+        )
+        coordinator.start_repair_worker()
+    mailbox = Mailbox(args.site, coordinator, optional_module("site_replication"))
+    try:
+        with ThreadingHTTPServer(("", 8000), Handler) as server:
+            server.mailbox = mailbox
+            server.serve_forever()
+    finally:
+        if coordinator is not None:
+            coordinator.stop_repair_worker()
