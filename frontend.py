@@ -1,4 +1,4 @@
-"""Group 2 mailbox front end. Start with python3.13 src/frontend.py --site eyosias."""
+"""Group 2 mailbox front end. Start with python3.13 frontend.py --site eyosias."""
 
 import argparse
 import hashlib
@@ -31,8 +31,8 @@ def replica_site(home):
     return SITE_ORDER[(SITE_ORDER.index(home) + 1) % len(SITE_ORDER)]
 
 
-def request_json(address, method, path, body=None):
-    connection = http.client.HTTPConnection(address, timeout=1)
+def request_json(address, method, path, body=None, timeout=1.8):
+    connection = http.client.HTTPConnection(address, timeout=timeout)
     data = json.dumps(body).encode() if body is not None else None
     try:
         connection.request(method, path, data, {
@@ -51,7 +51,7 @@ def request_json(address, method, path, body=None):
 def probe(address, frontend):
     try:
         if frontend:
-            status, _ = request_json(address, "GET", "/internal/health")
+            status, _ = request_json(address, "GET", "/internal/health", timeout=0.6)
             return status == 200
         host, port = address.rsplit(":", 1)
         with socket.create_connection((host, int(port)), timeout=1):
@@ -149,7 +149,7 @@ class Mailbox:
             if backup == self.site:
                 return self.replica_read(user, message_id)
             try:
-                return request_json(SITES[backup], "GET", "/internal/replica" + path)
+                return request_json(SITES[backup], "GET", "/internal/replica" + path, timeout=0.9)
             except (OSError, http.client.HTTPException):
                 return unavailable([home, backup])
 
@@ -208,11 +208,17 @@ if __name__ == "__main__":
             ["http://" + address for address in STORAGE.values()],
         )
         coordinator.start_repair_worker()
-    mailbox = Mailbox(args.site, coordinator, optional_module("site_replication"))
+    replicas = optional_module("site_replication")
+    if replicas is not None and coordinator is not None:
+        replicas.configure(args.site, SITES, coordinator, home_site)
+        replicas.start_worker()
+    mailbox = Mailbox(args.site, coordinator, replicas)
     try:
         with ThreadingHTTPServer(("", 8000), Handler) as server:
             server.mailbox = mailbox
             server.serve_forever()
     finally:
+        if replicas is not None and coordinator is not None:
+            replicas.stop_worker()
         if coordinator is not None:
             coordinator.stop_repair_worker()
