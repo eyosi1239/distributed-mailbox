@@ -93,7 +93,7 @@ class SnapshotStore:
         if (
             not isinstance(incoming, dict)
             or incoming.get("home") != home
-            or not isinstance(incoming.get("version"), int)
+            or type(incoming.get("version")) is not int
             or incoming["version"] < 0
             or not isinstance(incoming.get("mailboxes"), dict)
         ):

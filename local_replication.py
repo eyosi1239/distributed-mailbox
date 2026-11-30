@@ -7,7 +7,6 @@ import json
 import logging
 import os
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from typing import Any
@@ -16,7 +15,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
-_REQUEST_TIMEOUT = 0.8
+_REQUEST_TIMEOUT = 0.5
 _REPAIR_INTERVAL = 1.0
 _PUT_ATTEMPTS = 2
 _SUMMARY_FIELDS = ("id", "from", "subject", "read")
@@ -338,6 +337,17 @@ class LocalReplication:
                 return 503, self._unavailable(errors + missing)
             return 200, copy.deepcopy(snapshot)
 
+    def read_replica_snapshot(self, home: str) -> tuple[int, dict[str, Any]]:
+        """Read a copied home from local storage without contacting that home."""
+        if home == self.site:
+            return 400, {"error": "own home is not a remote replica"}
+        with self._lock:
+            snapshot, error = self._load_snapshot(home)
+            if error is not None:
+                return 503, {"error": "replica unavailable", "home": home, "detail": error[1]}
+            assert snapshot is not None
+            return 200, copy.deepcopy(snapshot)
+
     def install_replica_snapshot(
         self, snapshot: dict[str, Any]
     ) -> tuple[int, dict[str, Any]]:
@@ -416,9 +426,8 @@ class LocalReplication:
 
     def _repair_loop(self) -> None:
         while not self._stop_event.is_set():
-            started = time.monotonic()
             self.repair_once()
-            self._stop_event.wait(max(0.0, _REPAIR_INTERVAL - (time.monotonic() - started)))
+            self._stop_event.wait(_REPAIR_INTERVAL)
 
 
 _coordinator: LocalReplication | None = None
@@ -484,6 +493,10 @@ def delete_message(user: str, message_id: str) -> tuple[int, dict[str, Any]]:
 
 def export_home_snapshot() -> tuple[int, dict[str, Any]]:
     return _get_coordinator().export_home_snapshot()
+
+
+def read_replica_snapshot(home: str) -> tuple[int, dict[str, Any]]:
+    return _get_coordinator().read_replica_snapshot(home)
 
 
 def install_replica_snapshot(snapshot: dict[str, Any]) -> tuple[int, dict[str, Any]]:
